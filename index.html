@@ -4957,12 +4957,20 @@ const kRank = q => !kDue(q) ? 3 : kMissed(q) ? 0 : kst[q.id] ? 1 : 2;
 function kPoolOf2(src) { return src.startsWith("tag:") ? kAll().filter(q => kTags(q).includes(src.slice(4))) : kPoolOf(src); }
 // 次の問題を選ぶ。今の問題とつながる問題を優先し、つながりの名前（via）を添える
 function kPick(from, prefer) {
-  const recent = new Set(khist.slice(-20));
   // 逆からの問題は、もとの問題を一度解いてから
   let pool = kPoolOf2(ksrc).filter(q => (!from || (q.id !== from.id && !kPair(q, from))) && (!q.rev || kst[q.rev]));
-  if (!pool.length) pool = kAll();
-  const fresh = pool.filter(q => !recent.has(q.id));
-  const cand = fresh.length ? fresh : pool;
+  if (!pool.length) pool = kAll().filter(q => !from || q.id !== from.id);
+  // 最近出した問題は出さない。答えが同じ問題（年違いの過去問・同じ設計者など）も「同じ問題」とみなして避ける。
+  // 範囲が狭くて残らないときは、見る幅を20→10→5→2→1問と縮め、いちばん前に出たものから戻す
+  const ansOf = id => { const q = kById(id); return q ? kRight(q) : null; };
+  let cand = pool;
+  for (const n of [20, 10, 5, 2, 1]) {
+    const h = khist.slice(-n), ids = new Set(h), ans = new Set(h.map(ansOf));
+    const a = pool.filter(q => !ids.has(q.id) && !ans.has(kRight(q)));
+    if (a.length) { cand = a; break; }
+    const b = pool.filter(q => !ids.has(q.id));
+    if (b.length) { cand = b; break; }
+  }
   // 同じ優先度の中では、過去問レベル（p-）と公開テーマ（tt-）の問題を4回に3回えらぶ
   const deep = q => /^p\d/.test(q.id);
   const best = list => { const m = Math.min(...list.map(kRank)); const l = list.filter(q => kRank(q) === m), d = l.filter(deep); return kShuffle(d.length && Math.random() < .75 ? d : l)[0]; };
